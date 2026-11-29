@@ -45,6 +45,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          notes=$(awk -v tag="$GITHUB_REF_NAME" '
+            /^## / { in_version = ($2 == tag); next }
+            in_version { print }
+          ' CHANGELOG.md)
+          if [[ -z "${notes//[[:space:]]/}" ]]; then
+            echo "::error::Missing changelog entry for $GITHUB_REF_NAME"
+            exit 1
+          fi
           gh release create "$GITHUB_REF_NAME" "$RELEASE_ZIP" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --notes "$notes" \
             --title "Notch Reach · 拾栏 $GITHUB_REF_NAME"

@@ -6,10 +6,10 @@ final class MenuExtrasTests: NSObject {
     private var pressed = false
 
     static func main() {
-        let element = AXUIElementCreateApplication(getpid())
+        let target = MenuTarget(AXUIElementCreateApplication(getpid()))
         var items = [
-            MenuExtra(id: "2", pinKey: "wifi", title: "Wi-Fi", detail: "家庭网络", owner: "控制中心", icon: nil, element: element),
-            MenuExtra(id: "1", pinKey: "cafe", title: "Café", detail: "", owner: "Café", icon: nil, element: element)
+            MenuExtra(id: "2", pinKey: "wifi", title: "Wi-Fi", detail: "家庭网络", owner: "控制中心", icon: nil, target: target),
+            MenuExtra(id: "1", pinKey: "cafe", title: "Café", detail: "", owner: "Café", icon: nil, target: target)
         ]
         precondition(MenuExtra.matching(items, query: "   ").map(\.id) == ["2", "1"])
         for term in ["wi-fi", "  家庭  ", "控制中心"] {
@@ -34,7 +34,7 @@ final class MenuExtrasTests: NSObject {
         precondition(layout.section(for: .zero) == .unlocated && layout.section(for: nil) == .unlocated)
         precondition(layout.section(for: visible.offsetBy(dx: 0, dy: 982)) == .unlocated)
         let right = MenuExtra(id: "3", pinKey: "a", title: "A", detail: "", owner: "控制中心",
-                              icon: nil, element: element, frame: visible)
+                              icon: nil, target: target, frame: visible)
         items[0].frame = hidden
         items[1].frame = hidden.offsetBy(dx: -500, dy: 0)
         let ordered = layout.arranged([right] + items)
@@ -63,16 +63,16 @@ final class MenuExtrasTests: NSObject {
         item.button?.action = #selector(didPress)
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
             let items = MenuExtras.scan(.current)
-            guard let target = items.first(where: { $0.detail == "T" || $0.detail == marker }) else {
+            guard let extra = items.first(where: { $0.detail == "T" || $0.detail == marker }) else {
                 fputs("Live check could not read its own status item through Accessibility.\n", stderr)
                 exit(2)
             }
-            guard let frame = target.frame else {
+            guard let frame = extra.frame else {
                 fputs("Could not read the test item's AX frame.\n", stderr)
                 exit(2)
             }
             print("PASS read native status-item geometry \(frame)")
-            let result = target.open()
+            let result = extra.target.open()
             DispatchQueue.main.async {
                 if let screen = NSScreen.main {
                     let placement = MenuBarLayout.snapshot(on: screen).section(for: frame)
@@ -101,13 +101,13 @@ final class MenuExtrasTests: NSObject {
                         fputs("Could not discover the menu-backed status item.\n", stderr)
                         exit(4)
                     }
-                    let commands = menuExtra.commands()
+                    let commands = menuExtra.target.commands()
                     guard let command = commands.first(where: { $0.title == "Group" })?.children.first,
                           command.title == "Fixture", command.enabled, command.marked else {
                         fputs("Could not read the native menu's nested command and state.\n", stderr)
                         exit(4)
                     }
-                    let menuResult = command.perform()
+                    let menuResult = command.target.press()
                     DispatchQueue.main.async {
                         NSStatusBar.system.removeStatusItem(menuItem)
                         guard self.pressed else {

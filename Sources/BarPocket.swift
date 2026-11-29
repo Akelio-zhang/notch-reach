@@ -164,16 +164,16 @@ final class BarPocket: NSObject, NSApplicationDelegate {
         model.notice = nil
         let mouse = NSEvent.mouseLocation
         let anchor = panel.frame.contains(mouse) ? mouse : CGPoint(x: panel.frame.minX + 16, y: panel.frame.maxY - 96)
-        DispatchQueue.global(qos: .userInitiated).async {
-            let commands = item.commands()
+        DispatchQueue.global(qos: .userInitiated).async { [id = item.id, title = item.title, target = item.target] in
+            let commands = target.commands()
             DispatchQueue.main.async {
-                guard self.panel.isVisible, self.model.opening == item.id else { return }
+                guard self.panel.isVisible, self.model.opening == id else { return }
                 self.model.opening = nil
                 self.panel.orderOut(nil)
                 if commands.contains(where: { !$0.title.isEmpty }) {
                     self.menu(for: commands).popUp(positioning: nil, at: anchor, in: nil)
                 } else {
-                    self.perform(title: item.title, action: item.open)
+                    self.perform(title: title) { target.open() }
                 }
             }
         }
@@ -200,10 +200,10 @@ final class BarPocket: NSObject, NSApplicationDelegate {
 
     @objc private func runCommand(_ sender: NSMenuItem) {
         guard let command = sender.representedObject as? MenuCommand else { return }
-        perform(title: command.title, action: command.perform)
+        perform(title: command.title) { [target = command.target] in target.press() }
     }
 
-    private func perform(title: String, action: @escaping () -> AXError) {
+    private func perform(title: String, action: @escaping @Sendable () -> AXError) {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = action()
             DispatchQueue.main.async {

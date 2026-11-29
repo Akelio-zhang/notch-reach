@@ -1,26 +1,23 @@
 import AppKit
 import ApplicationServices
+import os
 
-struct MenuCommand {
+struct MenuCommand: Sendable {
     let title: String
     let enabled: Bool
     let marked: Bool
-    let element: AXUIElement
+    let target: MenuTarget
     let children: [MenuCommand]
-
-    func perform() -> AXError {
-        AXUIElementPerformAction(element, kAXPressAction as CFString)
-    }
 }
 
-struct MenuExtra: Identifiable {
+struct MenuExtra: Identifiable, Sendable {
     let id: String
     let pinKey: String
     let title: String
     let detail: String
     let owner: String
     let icon: NSImage?
-    let element: AXUIElement
+    let target: MenuTarget
     var frame: CGRect?
     var section: BarSection = .unlocated
 
@@ -29,10 +26,26 @@ struct MenuExtra: Identifiable {
         return "\(title) · \(detail)"
     }
 
+    static func matching(_ entries: [MenuExtra], query: String) -> [MenuExtra] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return entries.filter {
+            term.isEmpty || [$0.title, $0.detail, $0.owner].contains { $0.localizedStandardContains(term) }
+        }
+    }
+}
+
+struct MenuTarget: Sendable {
+    // Copies share the lock, including when an action changes this handle's timeout.
+    private let element: OSAllocatedUnfairLock<AXUIElement>
+
+    init(_ element: AXUIElement) {
+        self.element = OSAllocatedUnfairLock(uncheckedState: element)
+    }
+
     // When the target publishes an NSMenu, the commands can be presented at the
     // pocket itself. The original status item's offscreen anchor is immaterial.
     func commands() -> [MenuCommand] {
-        func readMenu(on parent: AXUIElement) -> [MenuCommand] {
+        @Sendable func readMenu(on parent: AXUIElement) -> [MenuCommand] {
             guard let children = parent.attribute(kAXChildrenAttribute) as? [AXUIElement],
                   let menu = children.first(where: { $0.attribute(kAXRoleAttribute) as? String == kAXMenuRole }),
                   let items = menu.attribute(kAXChildrenAttribute) as? [AXUIElement] else { return [] }
@@ -43,28 +56,27 @@ struct MenuExtra: Identifiable {
                       let fields = values as? [Any], fields.count == keys.count,
                       fields[3] as? String == kAXMenuItemRole else { return nil }
                 return MenuCommand(title: fields[0] as? String ?? "", enabled: fields[1] as? Bool ?? true,
-                                   marked: !(fields[2] as? String ?? "").isEmpty, element: item,
+                                   marked: !(fields[2] as? String ?? "").isEmpty, target: MenuTarget(item),
                                    children: readMenu(on: item))
             }
         }
-        return readMenu(on: element)
+        return element.withLock { readMenu(on: $0) }
     }
 
     func open() -> AXError {
-        // A tracking menu can keep the AX request outstanding until the menu closes.
-        AXUIElementSetMessagingTimeout(element, 1.5)
-        let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
-        if result == .actionUnsupported {
-            return AXUIElementPerformAction(element, kAXShowMenuAction as CFString)
+        element.withLock { element in
+            // A tracking menu can keep the AX request outstanding until the menu closes.
+            AXUIElementSetMessagingTimeout(element, 1.5)
+            let result = AXUIElementPerformAction(element, kAXPressAction as CFString)
+            if result == .actionUnsupported {
+                return AXUIElementPerformAction(element, kAXShowMenuAction as CFString)
+            }
+            return result
         }
-        return result
     }
 
-    static func matching(_ entries: [MenuExtra], query: String) -> [MenuExtra] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return entries.filter {
-            term.isEmpty || [$0.title, $0.detail, $0.owner].contains { $0.localizedStandardContains(term) }
-        }
+    func press() -> AXError {
+        element.withLock { AXUIElementPerformAction($0, kAXPressAction as CFString) }
     }
 }
 
@@ -138,7 +150,8 @@ enum MenuExtras {
                 frame = CGRect(origin: origin, size: size)
             }
             return MenuExtra(id: "\(app.processIdentifier)/\(pinKey)", pinKey: pinKey,
-                             title: titleForDisplay, detail: detail, owner: owner, icon: image, element: element, frame: frame)
+                             title: titleForDisplay, detail: detail, owner: owner, icon: image,
+                             target: MenuTarget(element), frame: frame)
         }
     }
 }
