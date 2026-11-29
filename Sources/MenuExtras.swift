@@ -10,7 +10,7 @@ struct MenuCommand: Sendable {
     let children: [MenuCommand]
 }
 
-struct MenuExtra: Identifiable, Sendable {
+struct MenuExtra: Identifiable {
     let id: String
     let pinKey: String
     let title: String
