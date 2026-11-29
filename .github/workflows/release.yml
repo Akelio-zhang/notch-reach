@@ -1,0 +1,50 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    if: github.event.deleted == false
+    runs-on: macos-15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Test
+        run: make test
+
+      - name: Build universal ZIP
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)([-+].*)?$ ]]; then
+            plutil -replace CFBundleShortVersionString -string "${BASH_REMATCH[1]}" Info.plist
+          fi
+          make release
+          version=$(plutil -extract CFBundleShortVersionString raw Info.plist)
+          echo "RELEASE_ZIP=build/release/notch-reach-${version}-macos-universal.zip" >> "$GITHUB_ENV"
+
+      - name: Verify packaged app
+        run: |
+          unpacked="$RUNNER_TEMP/verify-release"
+          ditto -x -k "$RELEASE_ZIP" "$unpacked"
+          app="$unpacked/拾栏.app"
+          codesign --verify --strict --all-architectures "$app"
+          xcrun lipo "$app/Contents/MacOS/BarPocket" -verify_arch arm64 x86_64
+          test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = \
+               "$(plutil -extract CFBundleShortVersionString raw Info.plist)"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$RELEASE_ZIP" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            --title "Notch Reach · 拾栏 $GITHUB_REF_NAME"

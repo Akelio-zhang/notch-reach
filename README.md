@@ -4,9 +4,9 @@
 
 ## 下载
 
-在 GitHub Releases 下载 macOS 通用版 ZIP，解压后将「拾栏.app」拖到「应用程序」再打开。支持 macOS 14 及以上，包含 Apple Silicon 和 Intel 两种架构。[下载 v0.1.0](https://github.com/Akelio-zhang/notch-reach/releases/tag/v0.1.0)
+在 GitHub Releases 下载 macOS 通用版 ZIP，解压后将「拾栏.app」拖到「应用程序」再打开。支持 macOS 14 及以上，包含 Apple Silicon 和 Intel 两种架构。[下载最新版本](https://github.com/Akelio-zhang/notch-reach/releases/latest)
 
-v0.1.0 使用本地临时签名，未经过 Apple 公证。首次打开时，macOS 可能要求在「系统设置 → 隐私与安全性」中确认。
+发布包使用临时签名，未经过 Apple 公证。首次打开时，macOS 可能要求在「系统设置 → 隐私与安全性」中确认。
 
 ## 使用
 
@@ -30,3 +30,9 @@ open build/拾栏.app
 `make test` 检查实际坐标排序、可见性分区和搜索。在已登录的图形会话中，运行 `.build/MenuExtrasTests --live` 还可用临时状态项验证坐标读取、真实按钮点击和子菜单命令执行。重新构建应用后，系统可能要求重新授予辅助功能权限。
 
 运行 `make release` 可在 `build/release/` 生成 macOS 通用版 ZIP。
+
+## 发布
+
+将匹配 `v*` 的标签推送到 GitHub 即可发布。例如，从要发布的提交运行 `git tag v0.1.1`，再运行 `git push origin v0.1.1`。对于 `vX.Y.Z` 和带预发布后缀的版本标签，构建会将其中的 `X.Y.Z` 写入应用版本号。其他匹配标签沿用源码中的版本号。
+
+GitHub Actions 会运行测试、构建通用版 ZIP 并解压校验应用签名、版本号和两种架构。全部通过后，工作流会为该标签上传安装包并发布 Release。[查看发布工作流](https://github.com/Akelio-zhang/notch-reach/actions/workflows/release.yml)
